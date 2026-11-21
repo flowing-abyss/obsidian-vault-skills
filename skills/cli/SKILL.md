@@ -9,53 +9,57 @@ Use the `obsidian` CLI to interact with a running Obsidian instance. Requires Ob
 
 **REQUIRES:** Obsidian 1.12+ with CLI enabled: Settings → General → Command line interface.
 
-Run `obsidian help` to see all available commands. It is always up to date, so use it when a command below is missing or fails. Full docs: https://help.obsidian.md/cli
+Run `obsidian help` to check availability and `obsidian help <command>` for the installed version's syntax. The desktop installer supplies the CLI. If the command is missing, follow the [official setup instructions](https://help.obsidian.md/cli). If it cannot connect, check that the desktop app is open and the shell can reach its local socket. On WSL, use the Windows install's `Obsidian.com` console wrapper.
+
+Read the command output before reporting success. The CLI can print an error and still exit with status 0.
+
+In this vault, create notes and change properties through `python3 .claude/_engine/vault.py` using the matching vault skill. Edit note bodies directly and run the engine's `check` on the file when hooks are unavailable.
 
 ## Syntax
 
 **Parameters** take a value with `=`. Quote values with spaces:
 ```bash
-obsidian create name="My Note" content="Hello world"
+obsidian read path="folder/My Note.md"
 ```
 
 **Flags** are boolean switches with no value:
 ```bash
-obsidian create name="My Note" silent overwrite
+obsidian open path="folder/My Note.md" newtab
 ```
 
-For multiline content use `\n` for newline and `\t` for tab.
+For reference, `create` opens the result only with `open`. Add `newtab` to open it in a new tab. A supplied template takes precedence over `content=`. Names containing dots need an explicit extension, e.g. `v1.2 notes.md`.
+
+When passing text to a CLI, quote it as literal shell data. Obsidian itself converts every `\n` and `\t` in `content=`, even inside LaTeX such as `\theta`. Write bodies containing backslashes or more than about 4 KB directly to the file.
 
 ## File Targeting
 
 Many commands accept `file` or `path` to target a file. Without either, the active file is used.
 
-- `file=<name>` — resolves like a wikilink (name only, no path or extension needed)
+- `file=<name>` — resolves by file name. Use the actual name even if the note has aliases. The extension is optional for Markdown and required for other file types, e.g. `file="Projects.base"`.
 - `path=<path>` — exact path from vault root, e.g. `folder/note.md`
 
 ## Vault Targeting
 
-Commands target the most recently focused vault by default. Use `vault=<name>` as the first parameter to target a specific vault:
+The CLI uses the vault containing the working directory, then falls back to the most recently focused vault. Put `vault=<name>` before the command to target a specific vault. Put output options such as `--copy` after the command:
 ```bash
-obsidian vault="My Vault" search query="test"
+obsidian vault="My Vault" search query="test" --copy
 ```
 
 ## Command Reference
 
 ### File Operations
 ```bash
-obsidian files folder=<path> ext=md          # list files (replaces: Glob *.md)
+obsidian files folder="base/notes" ext=md    # list Markdown files
 obsidian files folder=base/categories ext=md # list categories
-obsidian folders folder=<path>               # list subdirectories
+obsidian folders folder="base"               # list subdirectories
 obsidian read file="My Note"                 # read file contents
 obsidian read path="folder/note.md"          # read by exact path
-obsidian create name="New Note" content="# Hello" template="Template" silent
-obsidian append path="folder/note.md" content="New line"
-obsidian prepend file="My Note" content="New line"
-obsidian move path="old/note.md" to="new/folder"
+obsidian move path="old/note.md" to="archive/"
 obsidian rename file="My Note" name="New Name"
 obsidian delete path="folder/note.md"
-obsidian delete path="folder/note.md" permanent  # skip trash
 ```
+
+Use `move` and `rename` so Obsidian can update incoming links. If automatic link updates are disabled, the command may wait for an answer in the desktop app. Ordinary `delete` uses the configured trash. Reserve `permanent` for an explicit request for permanent deletion.
 
 ### Search
 ```bash
@@ -69,10 +73,6 @@ obsidian search query="#task/inbox" path=periodic/daily  # find inbox tasks
 ```bash
 obsidian properties path=folder/note.md             # read all properties of a file
 obsidian property:read name="status" file="My Note" # read single property
-obsidian property:set name="status" value="🟦" file="My Note"
-obsidian property:set name="updated" value="2026-02-28" type=date file="My Note"
-obsidian property:set name="tags" value="note/basic/primary" type=list file="My Note"
-obsidian property:remove name="draft" file="My Note"
 ```
 
 ### Tags
@@ -110,7 +110,7 @@ obsidian outline file="My Note" format=md      # headings structure
 obsidian recents                              # recently opened files (replaces: Glob sort by mtime)
 ```
 
-**DO NOT use `base:query` or other `base:*` commands** — they require Obsidian UI rendering and return `[]` from CLI. Use `obsidian search` with `[property: value]` syntax instead.
+In this vault, `base:query` can return `[]` for a populated view. Check the view in Obsidian, or use `obsidian search` with the corresponding note-property filters to find matching notes.
 
 ### Cross-Platform Date Calculations (replaces bash date / python3)
 Use `obsidian eval` with JavaScript instead of OS-specific commands:
@@ -138,8 +138,6 @@ obsidian eval code="Math.floor((Date.now()-new Date('2026-01-01'))/86400000)"
 ```bash
 obsidian daily:path                           # expected path for today's daily note
 obsidian daily:read                           # read today's daily note
-obsidian daily:append content="- [ ] New task"
-obsidian daily:prepend content="New content"
 ```
 
 ### Vault Info
@@ -187,7 +185,7 @@ obsidian recents
 
 ### Updating a property after creating a note (replaces: Edit YAML manually)
 ```bash
-obsidian property:set name="addition" value="[[My Addition|➕]]" type=list file="Parent Note"
+python3 .claude/_engine/vault.py add "base/notes/Parent Note.md" 'addition=[[My Addition|➕]]'
 ```
 
 
@@ -224,7 +222,7 @@ obsidian tags sort=count counts              # all vault tags sorted by frequenc
 
 ## Plugin Development
 
-After making code changes to a plugin or theme, follow this workflow:
+Before reloading a plugin, enable console capture with `obsidian dev:debug on` so messages from startup are available for inspection.
 
 1. **Reload** the plugin to pick up changes:
    ```bash
@@ -236,13 +234,15 @@ After making code changes to a plugin or theme, follow this workflow:
    ```
 3. **Verify visually** with a screenshot or DOM inspection:
    ```bash
-   obsidian dev:screenshot path=screenshot.png
+   obsidian dev:screenshot
    obsidian dev:dom selector=".workspace-leaf" text
    ```
 4. **Check console output** for warnings or unexpected logs:
    ```bash
    obsidian dev:console level=error
    ```
+
+The screenshot command prints the temporary file path. A relative `path=` saves inside the vault.
 
 ### Additional developer commands
 

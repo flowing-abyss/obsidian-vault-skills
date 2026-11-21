@@ -1,6 +1,6 @@
 ---
 name: markdown
-description: 'Create and edit Obsidian Flavored Markdown with wikilinks [[]], embeds ![[]], callouts > [!type], properties (frontmatter), and other Obsidian-specific syntax. INVOKE when creating or editing any .md vault file or when user needs Obsidian-specific syntax. Triggers: "wikilink", "embed", "callout", "frontmatter", "properties", "obsidian syntax", "вики-ссылка", "каллаут", "фронтматер", "как оформить", "obsidian разметка".'
+description: 'Create and edit Obsidian Flavored Markdown with wikilinks [[]], embeds ![[]], callouts, properties (frontmatter), and other Obsidian-specific syntax. INVOKE when creating or editing any .md vault file or when user needs Obsidian-specific syntax. Triggers: "wikilink", "embed", "callout", "frontmatter", "properties", "obsidian syntax", "вики-ссылка", "каллаут", "фронтматер", "как оформить", "obsidian разметка".'
 ---
 
 # Obsidian Flavored Markdown Skill
@@ -9,12 +9,12 @@ Create and edit valid Obsidian Flavored Markdown. Obsidian extends CommonMark an
 
 ## Workflow: Creating an Obsidian Note
 
-1. **Add frontmatter** with properties (title, tags, aliases) at the top of the file. See [PROPERTIES.md](references/PROPERTIES.md) for all property types.
+1. **Create the note** through its matching vault skill and `python3 .claude/_engine/vault.py new`. The manifest defines its properties. Use the engine for later property changes. The YAML examples below illustrate the stored format.
 2. **Write content** using standard Markdown for structure, plus Obsidian-specific syntax below.
 3. **Link related notes** using wikilinks (`[[Note]]`) for internal vault connections, or standard Markdown links for external URLs.
 4. **Embed content** from other notes, images, or PDFs using the `![[embed]]` syntax. See [EMBEDS.md](references/EMBEDS.md) for all embed types.
 5. **Add callouts** for highlighted information using `> [!type]` syntax. See [CALLOUTS.md](references/CALLOUTS.md) for all callout types.
-6. **Verify** the note renders correctly in Obsidian's reading view.
+6. **Verify** the note renders correctly in Obsidian's reading view. After a direct body edit, run `python3 .claude/_engine/vault.py check "path/to/note.md"` if hooks are unavailable.
 
 > When choosing between wikilinks and Markdown links: use `[[wikilinks]]` for notes within the vault (Obsidian tracks renames automatically) and `[text](url)` for external URLs only.
 
@@ -27,6 +27,10 @@ Create and edit valid Obsidian Flavored Markdown. Obsidian extends CommonMark an
 [[Note Name#^block-id]]                Link to block
 [[#Heading in same note]]              Same-note heading link
 ```
+
+Inside Markdown tables, escape wikilink alias pipes as `[[Note\|Alias]]` so the alias separator is not parsed as a table cell delimiter. When a table follows a paragraph, leave a blank line above it, or it renders as plain text.
+
+Links resolve by file name, not by the `aliases` property. A bare `[[Alias]]` stays unresolved; write `[[Note|Alias]]` to show an alias.
 
 Define a block ID by appending `^block-id` to any paragraph:
 
@@ -89,7 +93,7 @@ cssclasses:
 ---
 ```
 
-Default properties: `tags` (searchable labels), `aliases` (alternative note names for link suggestions), `cssclasses` (CSS classes for styling).
+Default properties: `tags` (searchable labels), `aliases` (alternative names offered in link suggestions; links still use the file name), `cssclasses` (CSS classes for styling).
 
 See [PROPERTIES.md](references/PROPERTIES.md) for all property types, tag syntax rules, and advanced usage.
 
@@ -100,7 +104,7 @@ See [PROPERTIES.md](references/PROPERTIES.md) for all property types, tag syntax
 #nested/tag             Nested tag with hierarchy
 ```
 
-Tags can contain letters, numbers (not first character), underscores, hyphens, and forward slashes. Tags can also be defined in frontmatter under the `tags` property.
+Tags can contain letters, numbers, underscores, hyphens, and forward slashes, but must include at least one non-numerical character (`#1984` is invalid, `#1984book` is valid). A space ends a tag, so `#my tag` is the tag `#my`. Tags can also be defined in frontmatter under the `tags` property.
 
 ## Comments
 
@@ -116,7 +120,10 @@ This entire block is hidden in reading view.
 
 ```markdown
 ==Highlighted text==                   Highlight syntax
+==🔴Highlighted text==                 Colored highlight (Obsidian 1.14.1 and later)
 ```
+
+A colored highlight starts with 🔴, 🟠, 🟡, 🟢, 🔵 or 🟣 (or the matching square) right after `==`. Other emoji stay as text.
 
 ## Math (LaTeX)
 
