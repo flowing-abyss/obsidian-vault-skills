@@ -127,14 +127,16 @@ class Writer:
             known = ", ".join(list(schema.fields) + list(extra))
             raise WriteError(f'Properties not in manifest "{schema.name}": {", ".join(unknown)}. Known: {known}')
         frontmatter: Dict[str, Any] = {}
-        for name in schema.order + [n for n in schema.fields if n not in schema.order]:
-            if name not in schema.fields or name in frontmatter:
-                continue
-            frontmatter[name] = coerce(schema.fields[name], values[name], name) if name in values else None
+        # autofix.plan applies required, default, fixed and property order after generation.
+        for name, field in schema.fields.items():
+            if name in values:
+                value = coerce(field, values[name], name)
+                if not autofix.is_empty(value):
+                    frontmatter[name] = value
         if "tags" in schema.fields and not frontmatter.get("tags") and schema.type_tag:
             frontmatter["tags"] = [schema.type_tag]
         for name, field in extra.items():
-            if name in values and name not in frontmatter:
+            if name in values and name not in schema.fields:
                 frontmatter[name] = coerce(field, values[name], name)
         draft = Note(f"{title}.md", "")
         draft.frontmatter = frontmatter

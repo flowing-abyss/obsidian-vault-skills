@@ -25,6 +25,41 @@ class NewTest(VaultCase):
         self.assertIn("First line.", self.read(result.path))
         self.assertEqual(self.rules(result.path), [])
 
+    def test_new_uses_inherited_field_rules_not_property_order_for_presence(self):
+        self.write("templates/create/notes/basic/manifest.md", """---
+fields:
+  aliases: { type: list, required: false }
+  published: { type: date, required: true }
+  reviewed: { type: boolean, default: false }
+  focus: { type: number, fixed: 0 }
+---
+""")
+        result = self.new("note/basic/evergreen", "Sparse", "creator=")
+        fm = yamlio.parse_mapping(yamlio.split_frontmatter(self.read(result.path))[0])
+        self.assertNotIn("aliases", fm)
+        self.assertNotIn("creator", fm)
+        self.assertNotIn("category", fm)
+        self.assertIsNone(fm["published"])
+        self.assertIs(fm["reviewed"], False)
+        self.assertEqual(fm["focus"], 0)
+        self.assertEqual(self.rules(result.path), [])
+        self.assertFalse(Writer(self.engine()).fix(result.path).written)
+
+    def test_new_preserves_optional_zero_and_false(self):
+        result = self.new("note/basic/evergreen", "Values", "focus=0", "reviewed=false")
+        fm = yamlio.parse_mapping(yamlio.split_frontmatter(self.read(result.path))[0])
+        self.assertEqual(fm["focus"], 0)
+        self.assertIs(fm["reviewed"], False)
+        self.assertIn("aliases", fm)
+        self.assertNotIn("published", fm)
+
+    def test_optional_field_is_validated_when_supplied(self):
+        with self.assertRaises(WriteError) as caught:
+            self.new("note/basic/evergreen", "Invalid focus", "focus=11")
+        self.assertEqual([(f.field, f.rule) for f in caught.exception.findings],
+                         [("focus", "number-range")])
+        self.assertFalse(self.engine().vault.exists("base/notes/Invalid focus.md"))
+
     def test_new_refuses_bad_values_and_writes_nothing(self):
         with self.assertRaises(WriteError) as caught:
             self.new("note/basic/evergreen", "Bad", "status=🟨")
