@@ -1,6 +1,6 @@
 ---
 name: flashcards
-description: 'Create recall-first flashcard notes that also work as useful Obsidian knowledge notes, with validated Anki decks, one compact answer ending at the first blank line, optional extended explanations/tables/media, and footnote sources. INVOKE whenever the user wants flashcards, study cards, Anki material, spaced repetition, a knowledge deck, or wants to turn concepts into memorable atomic notes. Triggers: "create flashcard", "flashcards", "study cards", "Anki", "spaced repetition", "карточка", "создай флэшкарту", "карточки для повторения", "анки карточка", "флэшкарды", "колода знаний". Shows an example first and creates after confirmation.'
+description: Create recall-first flashcards for Spaced Repetition in Obsidian. Use for flashcards, study cards, spaced repetition, карточки для повторения, флэшкарды, and колода знаний. Verify category tags, keep the answer compact and preserve review history. Show an example before creating cards.
 ---
 
 # Obsidian Flashcards
@@ -18,11 +18,11 @@ Do not write frontmatter by hand. `vault` below stands for `python3 .claude/_eng
 ```bash
 vault new note/specific/exact --title "binary search" \
   --set tags=note/specific/exact --set tags=category/computer_science \
-  --set deck="obsidian::computer_science::algorithms" --body-file FILE
+  --body-file FILE
 ```
 
 - Type is `note/specific/code` or `note/specific/exact` (`vault types note/specific` describes them).
-- `deck` uses `::` for hierarchy. Decks already in use: `vault values note/specific/exact deck`.
+- Spaced Repetition uses the `#category` tag hierarchy and ignores `#mark/ignore`. Keep the full category path in the tag.
 - The engine fills `aliases`, `icon`, `color`, `created`, `updated`, puts exactly one blank line after the frontmatter, and refuses invalid values without writing.
 
 ### Content Structure
@@ -42,12 +42,12 @@ Optional explanation, decision table, example, callout, illustration, or audio.
 **CRITICAL content rules:**
 - Add exactly one blank line between closing frontmatter and the card front.
 - Use `—` (em dash) as separator after the title/term
-- The first blank line after the answer ends the Anki back side. Everything below it is extended note content and is not part of the recall criterion.
+- The first blank line after the answer ends the recall section. Everything below it is extended note content and is not part of the recall criterion.
 - Do not put blank lines inside the mandatory answer. Keep it to one independently gradable idea.
 - Bold the front as `**Question or term**`. Prefer a question when it makes the expected recall clearer.
 - Cite claims with footnote markers in the relevant sentence. Put footnote definitions after a blank line; do not add a separate `Source: [^1]` label.
 - Keep the card atomic, but allow the extended note to contain concise details, tables, callouts, examples, wikilinks, illustrations, or audio.
-- ID field is added automatically by a separate plugin — do not include it manually
+- Leave scheduling to Spaced Repetition. Preserve existing `sr-*` properties and `<!--SR:…-->` comments when editing a card.
 
 ## Recall Design
 
@@ -58,7 +58,7 @@ Design the card around how the learner will decide whether recall succeeded:
 3. **Context independence.** The mandatory answer must make sense without opening Google or another note.
 4. **Refined wording.** Remove qualifiers and examples that do not change the core claim.
 5. **Split overload.** If it is unclear how many details must be recalled, create multiple cards instead of a list-heavy answer.
-6. **Coverage over quotas.** For a deck, create as many cards as needed to cover distinct learning objectives; do not target an arbitrary count or duplicate ideas to enlarge the deck.
+6. **Coverage over quotas.** Create enough cards to cover distinct learning objectives. Avoid quotas and duplicate ideas.
 
 ### Extended Note Content
 
@@ -93,7 +93,6 @@ tags:
   - category/js
 aliases:
   - map
-deck: obsidian::js
 created: 2026-02-08T15:30:00+07:00
 updated: 2026-02-08T15:30:00+07:00
 ---
@@ -123,7 +122,6 @@ tags:
   - note/specific/exact
   - category/computer_science/algorithms
 aliases: []
-deck: obsidian::computer_science::algorithms
 created: 2026-02-08T15:30:00+07:00
 updated: 2026-02-08T15:30:00+07:00
 ---
@@ -140,56 +138,31 @@ A divide-and-conquer sorting algorithm that partitions elements around a selecte
 | Worst | `O(n²)` |
 ```
 
-## Category and Deck Validation
+## Category Validation
 
-**CRITICAL:** Only use EXISTING categories and decks. Categories and decks are defined in the system.
-
-### Validation Workflow
-
-**Before creating ANY flashcard:**
-
-1. **Read `home/prefixes.md`** to discover available decks:
-   - Categories section: flashcard categories with deck paths
-   - Code section: programming language decks
-   - Look for patterns like `computer_science – cs` or `js – js`
-
-2. **Validate category exists** using Glob:
-   - Use `base/categories/*.md` to list available categories
-   - Match the category from prefixes.md to existing category files
-
-3. **Extract deck path** from prefixes.md:
-   - For simple prefix: `computer_science – cs` → deck is `obsidian::computer_science`
-   - For subcategory: `computer_science,algorithms – cs_a` → deck is `obsidian::computer_science::algorithms`
-   - For code: `js – js` → deck is `obsidian::js`
-
-4. **If category/deck doesn't exist**:
-   - Do NOT create flashcard
-   - Ask user to clarify category or suggest existing alternatives
-   - List available categories/decks from prefixes.md
-
-### Category Tag Format
-
-- `category/<category_name>` — where `<category_name>` matches the category folder in `base/categories/`
-- For subcategories: `category/<main>/<sub>` — e.g., `category/computer_science/algorithms`
+1. Read `home/prefixes.md` to find the category or code prefix.
+2. Check the root category against the tags in `base/categories/*.md`.
+3. Keep nested categories in a single tag. For example, `computer_science,algorithms` becomes `category/computer_science/algorithms`.
+4. If the category is missing, suggest existing alternatives and ask which to use.
 
 ## Workflow
 
 ### Creating a Single Flashcard
 
-1. **Validate category and deck FIRST**:
-   - Read `home/prefixes.md` to get available decks
+1. **Validate the category first**:
+   - Read `home/prefixes.md` to find available categories
    - Use Glob to verify category exists in `base/categories/`
    - If category doesn't exist, stop and ask user
 
 2. **Gather information from user**:
    - What is the flashcard about? (topic/concept)
    - What type of flashcard? (basic, code, exact)
-   - What category/deck? (suggest from available in prefixes.md)
+   - What category? (suggest from available in prefixes.md)
    - What is the content/definition?
 
 3. **Generate example flashcard** with:
    - Proper filename (lowercase, noun phrases, no dates/numbers)
-   - Metadata with VALIDATED category and deck, created through `vault new`
+   - Metadata with a validated category tag, created through `vault new`
    - A single recall cue, `—`, and a compact mandatory answer ending at the first blank line
    - Optional extended note content after that boundary
    - Footnote sources and useful media where appropriate
@@ -200,7 +173,7 @@ A divide-and-conquer sorting algorithm that partitions elements around a selecte
 
 ### Creating Multiple Flashcards
 
-1. **Validate category and deck FIRST** (same as single flashcard)
+1. **Validate the category first** (same as single flashcard)
 2. **Confirm topic and type** with user
 3. **Ask for flashcard data** in structured format
 4. **Build a learning-objective map** and split it into independently gradable cards; do not impose a fixed card count
@@ -220,7 +193,7 @@ Before creating each card, verify:
 - tables are used for decisions or comparisons, not decoration;
 - sources are footnotes with a blank line before their definitions;
 - media improves recognition or understanding and is not merely ornamental;
-- filename, category tag, and deck are valid and unique.
+- the filename is unique and the category tag is valid.
 
 ## Filename Rules
 
@@ -240,65 +213,9 @@ Bad examples:
 - `2024-01-15 binary search.md` (date)
 - `binary-search-algorithm-1.md` (number)
 
-## Deck Migration Utility
-
-The `change-deck.py` script (included in this skill) helps reorganize flashcards by changing deck and category tags in bulk.
-
-### Usage
-
-From the Obsidian vault root:
-```bash
-python3 .claude/skills/flashcard/change-deck.py [old_deck] [new_deck] [relative_path]
-```
-
-**Examples**:
-```bash
-# Change all computer_science cards to computer_science/basics
-python3 .claude/skills/flashcard/change-deck.py "computer_science" "computer_science/basics"
-
-# Change within specific directory
-python3 .claude/skills/flashcard/change-deck.py "python" "python/advanced" base/notes
-
-# Search from current directory
-python3 .claude/skills/flashcard/change-deck.py "math" "math/calculus" .
-```
-
-### What it does
-
-1. Finds all notes with `deck: obsidian::<old_deck>` and `category/<old_deck>` tag
-2. Changes tag: `category/<old_deck>` → `category/<new_deck>`
-3. Changes deck: `obsidian::<old_deck>` → `obsidian::<new_deck>` (replaces `/` with `::`)
-4. Confirms before making changes
-5. Reports changed files
-
-### When to use
-
-- Reorganizing flashcard hierarchy (e.g., `js` → `js/basics`, `js/advanced`)
-- Splitting large decks into subcategories
-- Moving cards between categories
-- Renaming deck paths
-
-## Available Decks Reference
-
-Check `home/prefixes.md` for the current list of available decks. Common examples:
-
-**Categories (flashcards):**
-- `computer_science` → `obsidian::computer_science`
-- `computer_science,algorithms` → `obsidian::computer_science::algorithms`
-- `english` → `obsidian::english`
-- `artificial_intelligence,deep_learning,basics` → `obsidian::artificial_intelligence::deep_learning::basics`
-
-**Code (programming languages):**
-- `js` → `obsidian::js`
-- `python` → `obsidian::python`
-- `sql` → `obsidian::sql`
-
-**Note:** This is just an example. ALWAYS read `home/prefixes.md` before creating flashcards to get the current accurate list.
-
 ## Tips
 
 - **Always validate first** — read `home/prefixes.md` and check `base/categories/` before creating flashcards
 - **Keep recall atomic** — one grading target per card; move nuance below the first blank line
-- **Use hierarchical decks** for better organization (`category::subcategory`)
 - **Code flashcards** should include working examples
 - **Exact definitions** are for formal terminology

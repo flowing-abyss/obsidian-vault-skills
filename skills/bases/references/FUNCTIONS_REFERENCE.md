@@ -8,6 +8,7 @@
 | `duration()` | `duration(string): duration` | Parse duration string |
 | `now()` | `now(): date` | Current date and time |
 | `today()` | `today(): date` | Current date (time = 00:00:00) |
+| `random()` | `random(): number` | Random value between 0 and 1, refreshed when the view loads |
 | `if()` | `if(condition, trueResult, falseResult?)` | Conditional |
 | `min()` | `min(n1, n2, ...): number` | Smallest number |
 | `max()` | `max(n1, n2, ...): number` | Largest number |

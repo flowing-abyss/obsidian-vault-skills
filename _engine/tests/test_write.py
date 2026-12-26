@@ -123,6 +123,23 @@ fields:
         self.assertTrue(self.read(full.path).endswith("---\n\n## Plan\n\nDo the thing.\n"))
         self.assertNotIn("<%", self.read(full.path))
 
+    def test_static_include_in_inherited_template(self):
+        self.write("templates/create/notes/template.md",
+                   '---\n---\n\n<% await tp.file.include("[[templates/create/tabs - mentions]]") %>\n\n# Notes\n<% tp.user.cursor() %>')
+        tabs = "~~~~tabs\ntab: Tasks\n~~~tabs\ntab: Interim\n![[interim.base]]\n~~~\n~~~~"
+        self.write("templates/create/tabs - mentions.md", tabs)
+        result = self.new("note/basic/evergreen", "Included", body="Text")
+        self.assertTrue(self.read(result.path).endswith("---\n\n" + tabs + "\n\n# Notes\n\nText\n"))
+
+    def test_invalid_include_stops_creation(self):
+        self.write("templates/outside.md", "Outside")
+        for link in ("templates/create/missing", "templates/create/../outside.md"):
+            self.write("templates/create/notes/template.md",
+                       "---\n---\n<% await tp.file.include('[[" + link + "]]') %>")
+            with self.subTest(link=link), self.assertRaises(WriteError):
+                self.new("note/basic/evergreen", "Invalid")
+            self.assertFalse(self.engine().vault.exists("base/notes/Invalid.md"))
+
     def test_task_inherits_taxonomy_and_links_back(self):
         first = self.new("task/default", "First", "project=Open Vault")
         self.assertIn('category:\n  - "[[science]]"', self.read(first.path))

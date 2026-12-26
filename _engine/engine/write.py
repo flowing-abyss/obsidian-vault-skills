@@ -171,7 +171,10 @@ class Writer:
         lines: List[str] = []
         for key, value in frontmatter.items():
             lines += yamlio.dump_property(key, value)
-        scaffold = schema.template_body(self.vault)
+        try:
+            scaffold = schema.template_body(self.vault)
+        except (OSError, ValueError) as exc:
+            raise WriteError(f"Cannot load template for {schema.folder}: {exc}") from exc
         if body.strip():
             scaffold = scaffold.replace("💤", "").rstrip()
         full_body = "\n\n".join(part for part in (scaffold.strip("\n"), body.strip("\n")) if part.strip())

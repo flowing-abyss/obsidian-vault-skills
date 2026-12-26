@@ -4,7 +4,7 @@ Declarative sources (`query`, `folder`, `tag`, `property`) are evaluated
 directly. JavaScript sources are never executed. A few fixed shapes are
 recognised and answered from the vault index:
 
-  1. dv.pages("QUERY")  with an optional relation filter
+  1. native getMarkdownFiles() tag filters or legacy dv.pages("QUERY")
        .where(p => [].concat(p.X || []).some(c => [].concat(currentPage.Y ...
      Allowed: notes matching QUERY whose X shares a value with this note's Y.
   2. manifests under a schemas folder, mapped to their type tag
@@ -25,6 +25,30 @@ from .links import link_name, nfc
 from .manifests import Schemas
 from .vault import Vault, tags_of
 
+_HAS = r'has\("[\w/-]+"\)'
+# Match the executable shape, so additional JS filters never produce a false allow-list.
+_LINKS_JS = r"""const links = fm => [fm?.FIELD].flat().filter(Boolean).map(v => String(v?.path ?? v)
+.replace(/^!?\[\[/, "").split(/[|#\]]/)[0].split("/").pop().replace(/\.md$/, "").trim().normalize("NFC"));
+const mine = links(currentFile && app.metadataCache.getFileCache(currentFile)?.frontmatter);
+if (!mine.length) return [];
+"""
+_CHOICES_JS = """return app.vault.getMarkdownFiles().flatMap(file => {
+const { frontmatter: fm = {}, tags = [] } = app.metadataCache.getFileCache(file) ?? {};
+const all = [].concat(fm.tags ?? [], tags.map(t => t.tag)).map(t => String(t).replace(/^#/, ""));
+const has = tag => all.some(t => t === tag || t.startsWith(tag + "/"));
+if (GUARD) return [];
+RELATION
+const value = file.basename, description = typeof fm.description === "string" ? fm.description : undefined;
+return { value, description, label: (fm.icon || "ICON") + " " + value };
+})SORT;"""
+_NATIVE_CHOICES = re.compile(
+    r"(?:" + re.escape(_LINKS_JS).replace("FIELD", r"(?P<field>\w+)") + ")?"
+    + re.escape(_CHOICES_JS)
+    .replace("GUARD", rf'(!{_HAS}(?: && !{_HAS})*|!{_HAS}(?: \|\| {_HAS})+)')
+    .replace(re.escape("RELATION\n"), r"(?(field)if \(!links\(fm\)\.some\(v => mine\.includes\(v\)\)\) return \[\];\n)")
+    .replace("ICON", '[^"]*')
+    .replace("SORT", r"(?:\.sort\(\(a, b\) => a\.value\.localeCompare\(b\.value\)\))?")
+)
 _DV_PAGES_RE = re.compile(r"""dv\.pages\(\s*(["'])(.*?)\1\s*\)""")
 _RELATION_RE = re.compile(
     r"\.where\(\s*p\s*=>\s*\[\]\.concat\(p\.([\w-]+)\s*\|\|\s*\[\]\)\.some\(\s*c\s*=>\s*"
@@ -33,6 +57,18 @@ _RELATION_RE = re.compile(
 _MANIFEST_DIR_RE = re.compile(r"""f\.path\.startsWith\(\s*(["'])(.*?)\1\s*\)\s*&&\s*f\.basename\s*={2,3}\s*(["'])manifest\3""")
 _STATIC_LIST_RE = re.compile(r"""(["'])([\w\-/, ]+)\1\.split\(\s*(["']),\3\s*\)\.map\(\s*v\s*=>\s*\(\{\s*value\s*:\s*`([^`$]*)\$\{v\}`""")
 _DISTINCT_RE = re.compile(r"getFileCache\(f\)\?\.frontmatter\?\.([\w-]+)\s*\|\|\s*\[\]")
+
+
+def _native_choices(js: str) -> Optional[tuple]:
+    """Read only the known tag guards and optional shared-link filter."""
+    match = _NATIVE_CHOICES.fullmatch("\n".join(line.strip() for line in js.splitlines() if line.strip()))
+    if not match:
+        return None
+    field, guard = match.groups()
+    terms = re.findall(r'(!?)has\("([\w/-]+)"\)', guard)
+    include = " OR ".join("#" + tag for positive, tag in terms if positive)
+    exclude = "".join(" AND -#" + tag for positive, tag in terms if not positive)
+    return include + exclude, field or ""
 
 
 class Resolution:
@@ -97,6 +133,10 @@ class Sources:
     # -- recognised JavaScript shapes --------------------------------------
 
     def _javascript(self, js: str, current: Dict[str, Any]) -> Resolution:
+        native = _native_choices(js)
+        if native:
+            q, field = native
+            return self._related(q, [(field, field)] if field else [], current)
         pages = _DV_PAGES_RE.search(js)
         if pages:
             return self._dv_pages(js, pages.group(2), current)
@@ -132,6 +172,9 @@ class Sources:
         relations = _RELATION_RE.findall(js)
         if js.count(".where(") + js.count(".filter(") != len(relations):
             return Resolution(None, "JavaScript source filters pages in a way the engine does not recognise")
+        return self._related(q, relations, current)
+
+    def _related(self, q: str, relations: List[tuple], current: Dict[str, Any]) -> Resolution:
         paths = self._matching(q, True)
         base = {_stem(p) for p in paths}
         for their_key, my_key in relations:
@@ -163,12 +206,15 @@ def describe(source: Any) -> str:
     if not isinstance(source, dict):
         return ""
     js = str(source.get("js") or "")
-    q = source.get("query")
+    native = _native_choices(js)
+    q = native[0] if native else source.get("query")
     if not q:
         m = _DV_PAGES_RE.search(js)
         q = m.group(2) if m else None
     text = f"Allowed notes match: {q}." if q else ""
     relation = _RELATION_RE.search(js)
-    if relation:
+    if native and native[1]:
+        text += f' They must share a value in "{native[1]}" with this note\'s "{native[1]}".'
+    elif relation:
         text += f' They must share a value in "{relation.group(1)}" with this note\'s "{relation.group(2)}".'
     return text.strip()

@@ -16,7 +16,15 @@ Create and edit valid Obsidian Flavored Markdown. Obsidian extends CommonMark an
 5. **Add callouts** for highlighted information using `> [!type]` syntax. See [CALLOUTS.md](references/CALLOUTS.md) for all callout types.
 6. **Verify** the note renders correctly in Obsidian's reading view. After a direct body edit, run `python3 .claude/_engine/vault.py check "path/to/note.md"` if hooks are unavailable.
 
-> When choosing between wikilinks and Markdown links: use `[[wikilinks]]` for notes within the vault (Obsidian tracks renames automatically) and `[text](url)` for external URLs only.
+## Vault settings
+
+Use wikilinks for internal note references in Abyss and Markdown links for external URLs. When choosing paths and link formats, read the vault configuration folder (normally `.obsidian/`) without editing it. Check `core-plugins.json` before relying on settings from a disabled plugin.
+
+- In `app.json`, `useMarkdownLinks` defaults to false. When enabled, link to notes with the extension and encoded spaces, e.g. `[Note Name](Note%20Name.md)`. Keep engine-managed metadata in the format specified by its manifest.
+- `newLinkFormat` uses the shortest unambiguous path by default. `relative` starts at the containing note and `absolute` at the vault root.
+- `attachmentFolderPath` defaults to `/` (root). `./` means beside the note, `./Attachments` a subfolder, and other paths start at the vault root. Respect a more specific destination set by the selected attachment workflow.
+- `newFileLocation` can be `root` (default), `current` or `folder` with `newFileFolderPath`. The matching skill and engine still determine the destination of typed notes.
+- Core templates use `templates.json` → `folder`. Core Daily Notes uses `daily-notes.json` → `folder`, `format` (Moment.js, default `YYYY-MM-DD`) and `template`. An empty folder falls back to the new-note location. Check the local periodic skills and Templater setup when the corresponding core plugin is disabled.
 
 ## Internal Links (Wikilinks)
 

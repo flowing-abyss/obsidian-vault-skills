@@ -11,6 +11,7 @@ Mirrors the Metadata Validator plugin:
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional
 
 from . import query, yamlio
@@ -30,6 +31,20 @@ FIELD_TYPES = {
     "text", "number", "select", "multiselect", "list", "date", "link",
     "multilink", "boolean", "url",
 }
+
+
+_INCLUDE = re.compile(
+    r"""<%\s*await\s+tp\.file\.include\(\s*(["'])\[\[([^\[\]#|\r\n]+)\]\]\1\s*\)\s*%>"""
+)
+
+
+def _include_fragment(vault: Vault, link: str) -> str:
+    """Read a static Markdown fragment by vault path, without executing JS."""
+    path = vault.root / (link if link.endswith(".md") else link + ".md")
+    root = (vault.root / vault.schemas_root).resolve()
+    if root not in path.resolve().parents or not path.is_file():
+        raise ValueError(f"Missing template or path outside {vault.schemas_root}: {link}")
+    return path.read_text(encoding="utf-8")
 
 
 class Schema:
@@ -58,8 +73,6 @@ class Schema:
 
         Templates stay the single source for the body scaffold of a note type.
         """
-        import re
-
         for manifest in reversed(self.chain):
             file = vault.root / manifest.rsplit("/", 1)[0] / "template.md"
             if not file.is_file():
@@ -67,6 +80,7 @@ class Schema:
             text = file.read_text(encoding="utf-8")
             parts = re.split(r'^(?:<% "---" %>|---)[ \t]*$', text, maxsplit=2, flags=re.M)
             body = parts[2] if len(parts) == 3 else ""
+            body = _INCLUDE.sub(lambda match: _include_fragment(vault, match[2]), body)
             body = re.sub(r"<%[\s\S]*?%>", "", body)
             return body.strip("\n")
         return ""

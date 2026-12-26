@@ -110,10 +110,16 @@ filters:
         - file.inFolder("Required Reading")
 ```
 
-### Filter Operators
+### Operators
 
 | Operator | Description |
 |----------|-------------|
+| `+` | plus |
+| `-` | minus |
+| `*` | multiply |
+| `/` | divide |
+| `%` | modulo |
+| `( )` | parenthesis |
 | `==` | equals |
 | `!=` | not equal |
 | `>` | greater than |
@@ -328,6 +334,26 @@ Sort options depend on the property type:
 
 You can sort by any property including formulas (`formula.my_formula`), file properties (`file.mtime`), and note properties.
 
+## Custom Summary Formulas
+
+A top-level summary defines a calculation. The view assigns its name to a displayed column. In that calculation, `values` holds the column values across the results. Return a single value.
+
+```yaml
+filters: 'file.ext == "md"'
+summaries:
+  mean_size: 'values.mean().round(3)'
+views:
+  - type: table
+    name: Note sizes
+    order:
+      - file.name
+      - file.size
+    summaries:
+      file.size: mean_size
+```
+
+For a blank footer, check that the column is displayed and the summary names match exactly.
+
 ## Default Summary Formulas
 
 | Name | Input Type | Description |
@@ -521,7 +547,9 @@ When embedded inline this way, the `this` keyword refers to the containing note,
 
 ### YAML Syntax Errors
 
-**Unquoted special characters**: Strings containing `:`, `{`, `}`, `[`, `]`, `,`, `&`, `*`, `#`, `?`, `|`, `-`, `<`, `>`, `=`, `%`, `@`, `` ` ``, `!` must be quoted.
+**Plain YAML values** in block mappings need quotes when they contain `: `, end in `:`, or contain whitespace followed by `#` (which begins a comment). For example, quote `"Draft #2"` to keep the suffix.
+
+Quote a leading YAML indicator such as `!`, `#`, `&`, `*`, `[`, `]`, `{`, `}`, `,`, `|`, `>`, `%`, `@`, a backtick or a quote. Also quote a lone `-`, `?` or `:` and those characters followed by whitespace at the start. In the middle of plain block values, `Q&A`, `50%`, `x,y` and `a=b` are safe. Inside flow collections, commas and brackets have structural meaning.
 
 ```yaml
 # WRONG - colon in unquoted string

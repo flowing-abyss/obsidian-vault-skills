@@ -60,6 +60,30 @@ class SourceTest(VaultCase):
         self.assertEqual(res.base, {"physics", "painting"})
         self.assertEqual(self.resolve({"js": RELATION_JS}, {}).values, set())
 
+    def test_native_choices(self):
+        js = r"""const links = fm => [fm?.category].flat().filter(Boolean).map(v => String(v?.path ?? v)
+  .replace(/^!?\[\[/, "").split(/[|#\]]/)[0].split("/").pop().replace(/\.md$/, "").trim().normalize("NFC"));
+const mine = links(currentFile && app.metadataCache.getFileCache(currentFile)?.frontmatter);
+if (!mine.length) return [];
+return app.vault.getMarkdownFiles().flatMap(file => {
+  const { frontmatter: fm = {}, tags = [] } = app.metadataCache.getFileCache(file) ?? {};
+  const all = [].concat(fm.tags ?? [], tags.map(t => t.tag)).map(t => String(t).replace(/^#/, ""));
+  const has = tag => all.some(t => t === tag || t.startsWith(tag + "/"));
+  if (!has("system/high/meta") || has("mark/ignore")) return [];
+  if (!links(fm).some(v => mine.includes(v))) return [];
+  const value = file.basename, description = typeof fm.description === "string" ? fm.description : undefined;
+  return { value, description, label: (fm.icon || "🔎") + " " + value };
+});"""
+        res = self.resolve({"js": js}, {"category": ["[[science]]"]})
+        self.assertEqual(res.values, {"physics"})
+        self.assertEqual(res.base, {"physics", "painting"})
+        self.assertEqual(self.resolve({"js": js}, {}).values, set())
+        self.assertFalse(self.resolve({"js": js + ".filter(fn)"}).resolved)
+
+        other = js.replace('!has("system/high/meta") || has("mark/ignore")', '!has("system/high") && !has("project")')
+        self.assertEqual(self.resolve({"js": other}, {"category": "[[science]]"}).values, {"physics", "Open Vault"})
+        self.assertFalse(self.resolve({"js": js.replace("mine.includes", "other.includes")}).resolved)
+
     def test_manifest_tags_and_static_list(self):
         js = ('return [{options:"approved,ai".split(",").map(v=>({value:`mark/${v}`}))},'
               '...app.vault.getMarkdownFiles().filter(f=>f.path.startsWith("templates/create/notes") && f.basename === "manifest")]')

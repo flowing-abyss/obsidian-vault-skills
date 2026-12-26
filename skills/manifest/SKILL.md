@@ -68,7 +68,7 @@ target:
 
 ```yaml
 formatting:
-  property_order: [tags, aliases, deck, cssclasses, icon, color, created, updated, sr-due, sr-interval, sr-ease]
+  property_order: [tags, aliases, cssclasses, icon, color, created, updated, sr-due, sr-interval, sr-ease]
 ```
 
 ## Fields by example
